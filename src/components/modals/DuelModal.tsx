@@ -5,13 +5,15 @@ import {
   BookOpen,
   CheckCircle2,
   Share2,
-  Gauge,
   Feather,
   Compass,
   Zap,
   Moon,
   HeartHandshake,
   ArrowUpRight,
+  Sparkles,
+  FileText,
+  Target,
 } from 'lucide-react';
 import { BookEvaluation, BookDuelVerdict, UserRatingsMap } from '../../types';
 import {
@@ -21,7 +23,6 @@ import {
 } from '../../services/geminiEvaluator';
 import { getEffectiveScore } from '../../services/ratings';
 import { BookCover } from '../BookCover';
-import { getScoreTone } from '../ui/ScoreBadge';
 
 interface DuelModalProps {
   books: BookEvaluation[];
@@ -34,7 +35,38 @@ interface DuelModalProps {
   onChangeDuelBooks?: (nextBooks: BookEvaluation[]) => void;
 }
 
-const INTRO_DURATION_MS = 2000;
+const INTRO_DURATION_MS = 950;
+
+// Paleta editorial limpa para identificar cada livro no Radar, Raio-X e Climas sem repetir títulos
+const CONTENDER_PALETTES = [
+  {
+    stroke: '#059669', // emerald-600
+    fill: '#10b981', // emerald-500
+    dot: 'bg-emerald-500',
+    bar: 'bg-emerald-500',
+    colTint: 'bg-emerald-50/70',
+    pillActive: 'bg-emerald-50 border-emerald-300/90 text-emerald-950',
+    badgeText: 'text-emerald-700',
+  },
+  {
+    stroke: '#4f46e5', // indigo-600
+    fill: '#6366f1', // indigo-500
+    dot: 'bg-indigo-500',
+    bar: 'bg-indigo-500',
+    colTint: 'bg-indigo-50/70',
+    pillActive: 'bg-indigo-50 border-indigo-300/90 text-indigo-950',
+    badgeText: 'text-indigo-700',
+  },
+  {
+    stroke: '#d97706', // amber-600
+    fill: '#f59e0b', // amber-500
+    dot: 'bg-amber-500',
+    bar: 'bg-amber-500',
+    colTint: 'bg-amber-50/70',
+    pillActive: 'bg-amber-50 border-amber-300/90 text-amber-950',
+    badgeText: 'text-amber-700',
+  },
+] as const;
 
 // Cache em memória (0ms) da cor dominante vibrante de cada capa
 const coverColorCache = new Map<string, { bg: string; border: string; shadow: string }>();
@@ -110,10 +142,8 @@ function extractVibrantCoverTheme(
           if (a < 180) continue;
 
           const [hue, sat, light] = rgbToHsl(r, g, b);
-          // Ignora pixels quase brancos ou quase pretos
           if (light < 12 || light > 88) continue;
 
-          // Prioriza saturação alta e luminosidade intermediária (cores vivas da capa)
           const midLightBonus = 1 - Math.abs(light - 50) / 50;
           const score = sat * 1.6 + midLightBonus * 35;
           if (score > bestScore) {
@@ -125,7 +155,6 @@ function extractVibrantCoverTheme(
         }
 
         if (bestScore < 18 || bestS < 12) {
-          // Capa monocromática / P&B
           const fallbackMono = {
             bg: 'linear-gradient(180deg, hsl(240, 6%, 26%) 0%, hsl(240, 7%, 15%) 100%)',
             border: 'hsla(0, 0%, 100%, 0.22)',
@@ -136,7 +165,6 @@ function extractVibrantCoverTheme(
           return;
         }
 
-        // Calibra para um tom vivo, visível e com contraste perfeito para texto branco
         const finalS = Math.min(88, Math.max(58, bestS + 14));
         const finalLTop = Math.min(48, Math.max(38, bestL));
         const finalLBottom = Math.max(26, finalLTop - 11);
@@ -144,7 +172,7 @@ function extractVibrantCoverTheme(
         const theme = {
           bg: `linear-gradient(180deg, hsl(${bestH}, ${finalS}%, ${finalLTop}%) 0%, hsl(${bestH}, ${finalS}%, ${finalLBottom}%) 100%)`,
           border: `hsl(${bestH}, ${finalS}%, ${Math.min(62, finalLTop + 14)}%)`,
-          shadow: `0 8px 22px -4px hsla(${bestH}, ${finalS}%, ${finalLBottom}%, 0.52), 0 2px 6px -1px hsla(${bestH}, ${finalS}%, 20%, 0.28)`,
+          shadow: `0 8px 22px -4px hsla(${bestH}, ${finalS}%, ${finalLBottom}%, 0.45), 0 2px 6px -1px hsla(${bestH}, ${finalS}%, 20%, 0.22)`,
         };
         coverColorCache.set(coverUrl, theme);
         resolve(theme);
@@ -157,6 +185,83 @@ function extractVibrantCoverTheme(
   });
 }
 
+// Geometria do Radar Hexagonal (6 critérios, 0–10)
+const RADAR_CX = 150;
+const RADAR_CY = 114;
+const RADAR_R = 72;
+
+const RADAR_AXES = [
+  {
+    id: 'originalidade',
+    label: 'Originalidade',
+    shortLabel: 'Original.',
+    icon: Compass,
+    angle: -Math.PI / 2,
+    getValue: (b: BookEvaluation) => Math.floor(10 - (b.criteria?.genericidade ?? 3)),
+  },
+  {
+    id: 'qualidadeTecnica',
+    label: 'Técnica',
+    shortLabel: 'Técnica',
+    icon: Feather,
+    angle: -Math.PI / 6,
+    getValue: (b: BookEvaluation) => Math.floor(b.criteria?.qualidadeTecnica ?? 8),
+  },
+  {
+    id: 'worldbuilding',
+    label: 'Universo',
+    shortLabel: 'Universo',
+    icon: BookOpen,
+    angle: Math.PI / 6,
+    getValue: (b: BookEvaluation) => Math.floor(b.criteria?.worldbuilding ?? 8),
+  },
+  {
+    id: 'ritmo',
+    label: 'Ritmo',
+    shortLabel: 'Ritmo',
+    icon: Zap,
+    angle: Math.PI / 2,
+    getValue: (b: BookEvaluation) => Math.floor(b.criteria?.ritmo ?? 6),
+  },
+  {
+    id: 'tomSombrio',
+    label: 'Sombrio',
+    shortLabel: 'Sombrio',
+    icon: Moon,
+    angle: (5 * Math.PI) / 6,
+    getValue: (b: BookEvaluation) => Math.floor(b.criteria?.tomSombrio ?? 6),
+  },
+  {
+    id: 'impactoEmocional',
+    label: 'Impacto',
+    shortLabel: 'Impacto',
+    icon: HeartHandshake,
+    angle: -(5 * Math.PI) / 6,
+    getValue: (b: BookEvaluation) => Math.floor(b.criteria?.impactoEmocional ?? 6),
+  },
+] as const;
+
+function polarPoint(angle: number, ratio: number): [number, number] {
+  return [
+    RADAR_CX + Math.cos(angle) * RADAR_R * ratio,
+    RADAR_CY + Math.sin(angle) * RADAR_R * ratio,
+  ];
+}
+
+function buildHexPoints(values: number[]): string {
+  return RADAR_AXES.map((axis, i) => {
+    const ratio = Math.min(1, Math.max(0.15, (values[i] ?? 5) / 10));
+    const [x, y] = polarPoint(axis.angle, ratio);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+}
+
+function getShortBookLabel(title: string, maxLen = 18): string {
+  const clean = (title || '').trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
 export const DuelModal: React.FC<DuelModalProps> = ({
   books,
   userRatings,
@@ -165,6 +270,14 @@ export const DuelModal: React.FC<DuelModalProps> = ({
 }) => {
   const [aiVerdictMap, setAiVerdictMap] = useState<Record<string, BookDuelVerdict>>({});
   const [copiedAlert, setCopiedAlert] = useState(false);
+  const [focusState, setFocusState] = useState<{ key: string; id: string | null }>({
+    key: '',
+    id: null,
+  });
+  const [moodState, setMoodState] = useState<{ key: string; id: string | null }>({
+    key: '',
+    id: null,
+  });
   const [extractedThemes, setExtractedThemes] = useState<
     Record<string, { bg: string; border: string; shadow: string }>
   >({});
@@ -174,18 +287,27 @@ export const DuelModal: React.FC<DuelModalProps> = ({
     [books]
   );
 
-  // Controla o estágio de loading/introdução de 2 segundos antes de revelar o comparativo
+  const focusedBookId = focusState.key === booksKey ? focusState.id : null;
+  const activeMoodBookId = moodState.key === booksKey ? moodState.id : null;
+
+  const cachedOrAiVerdict = useMemo(() => {
+    if (books.length < 2) return null;
+    return aiVerdictMap[booksKey] || getCachedDuelVerdict(books);
+  }, [books, booksKey, aiVerdictMap]);
+
+  // Se já existe cache local, revela imediatamente sem atraso; senão, breve intro de ~0.95s
   const [settledKey, setSettledKey] = useState<string>('');
-  const isIntroLoading = settledKey !== booksKey;
+  const isIntroLoading = !cachedOrAiVerdict && settledKey !== booksKey;
 
   useEffect(() => {
+    if (cachedOrAiVerdict) return;
     const timer = setTimeout(() => {
       setSettledKey(booksKey);
     }, INTRO_DURATION_MS);
     return () => clearTimeout(timer);
-  }, [booksKey]);
+  }, [booksKey, cachedOrAiVerdict]);
 
-  // Pré-calcula a cor vibrante das capas durante o loading de 2s
+  // Pré-calcula a cor vibrante das capas
   useEffect(() => {
     let isMounted = true;
     for (const b of books) {
@@ -202,11 +324,6 @@ export const DuelModal: React.FC<DuelModalProps> = ({
       isMounted = false;
     };
   }, [books]);
-
-  const cachedOrAiVerdict = useMemo(() => {
-    if (books.length < 2) return null;
-    return aiVerdictMap[booksKey] || getCachedDuelVerdict(books);
-  }, [books, booksKey, aiVerdictMap]);
 
   const verdict = useMemo(() => {
     if (books.length < 2) return null;
@@ -226,13 +343,12 @@ export const DuelModal: React.FC<DuelModalProps> = ({
         }
       })
       .catch(() => {
-        // Fallback determinístico permanece ativo
+        // Fallback instantâneo permanece ativo
       });
 
     return () => controller.abort();
   }, [books, booksKey, cachedOrAiVerdict]);
 
-  // Keyboard Escape listener for seamless dismissal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -248,13 +364,10 @@ export const DuelModal: React.FC<DuelModalProps> = ({
     [books, verdict]
   );
 
-  // Coloca sempre a obra vencedora em primeiro lugar
+  // Vencedor sempre em #1 (Esmeralda), demais na sequência (#2 Índigo, #3 Âmbar)
   const orderedBooks = useMemo(() => {
     if (!winnerBook) return books;
-    return [
-      winnerBook,
-      ...books.filter((b) => b.id !== winnerBook.id),
-    ];
+    return [winnerBook, ...books.filter((b) => b.id !== winnerBook.id)];
   }, [books, winnerBook]);
 
   if (books.length < 2 || !verdict) return null;
@@ -263,54 +376,57 @@ export const DuelModal: React.FC<DuelModalProps> = ({
     ? extractedThemes[winnerBook.coverUrl] || coverColorCache.get(winnerBook.coverUrl)
     : undefined;
 
-  const criteriaList = [
+  const effectiveMoodBookId = activeMoodBookId || focusedBookId || winnerBook.id;
+  const activeMoodBook =
+    orderedBooks.find((b) => b.id === effectiveMoodBookId) || orderedBooks[0];
+  const activeMoodIndex = orderedBooks.findIndex((b) => b.id === activeMoodBook.id);
+  const activeMoodScenario = verdict.scenarios.find((s) => s.bookId === activeMoodBook.id);
+
+  const toggleFocusBook = (bookId: string) => {
+    const next = focusedBookId === bookId ? null : bookId;
+    setFocusState({ key: booksKey, id: next });
+    if (next) {
+      setMoodState({ key: booksKey, id: next });
+    }
+  };
+
+  // Linhas da matriz visual "Raio-X"
+  const maxPages = Math.max(...orderedBooks.map((b) => b.pages || 1));
+  const minPages = Math.min(...orderedBooks.map((b) => b.pages || 9999));
+
+  const matrixRows = [
     {
-      id: 'originalidade',
-      label: 'Originalidade',
-      icon: <Compass className="w-4 h-4 text-black stroke-[2.25]" />,
-      getValue: (b: BookEvaluation) => Math.floor(10 - (b.criteria?.genericidade ?? 3)),
+      id: 'encaixe',
+      label: 'Encaixe',
+      icon: Target,
+      isPages: false,
+      values: orderedBooks.map((b) => Math.floor(getEffectiveScore(b, userRatings))),
     },
     {
-      id: 'qualidadeTecnica',
-      label: 'Qualidade Técnica',
-      icon: <Feather className="w-4 h-4 text-black stroke-[2.25]" />,
-      getValue: (b: BookEvaluation) => Math.floor(b.criteria?.qualidadeTecnica ?? 8),
+      id: 'paginas',
+      label: 'Páginas',
+      icon: FileText,
+      isPages: true,
+      values: orderedBooks.map((b) => b.pages || 0),
     },
-    {
-      id: 'worldbuilding',
-      label: 'Worldbuilding',
-      icon: <BookOpen className="w-4 h-4 text-black stroke-[2.25]" />,
-      getValue: (b: BookEvaluation) => Math.floor(b.criteria?.worldbuilding ?? 8),
-    },
-    {
-      id: 'ritmo',
-      label: 'Ritmo / Pacing',
-      icon: <Zap className="w-4 h-4 text-black stroke-[2.25]" />,
-      getValue: (b: BookEvaluation) => Math.floor(b.criteria?.ritmo ?? 6),
-    },
-    {
-      id: 'tomSombrio',
-      label: 'Tom Sombrio',
-      icon: <Moon className="w-4 h-4 text-black stroke-[2.25]" />,
-      getValue: (b: BookEvaluation) => Math.floor(b.criteria?.tomSombrio ?? 6),
-    },
-    {
-      id: 'impactoEmocional',
-      label: 'Impacto Emocional',
-      icon: <HeartHandshake className="w-4 h-4 text-black stroke-[2.25]" />,
-      getValue: (b: BookEvaluation) => Math.floor(b.criteria?.impactoEmocional ?? 6),
-    },
+    ...RADAR_AXES.map((axis) => ({
+      id: axis.id,
+      label: axis.label,
+      icon: axis.icon,
+      isPages: false,
+      values: orderedBooks.map((b) => axis.getValue(b)),
+    })),
   ];
 
   const generateDuelText = () => {
-    const header = `📋 VEREDITO — Comparativo de Leitura\n📖 ${books.map((b) => b.title).join(' vs. ')}`;
-    const winnerLine = `💡 Recomendado para começar: ${winnerBook?.title} (${winnerBook?.author})`;
+    const header = `VEREDITO — Comparativo\n${orderedBooks.map((b) => b.title).join(' vs. ')}`;
+    const winnerLine = `Comece por: ${winnerBook.title} (${winnerBook.author})`;
     const headlineLine = `"${verdict.headline}"`;
-    const scenariosLines = books
-      .map((b) => {
+    const scenariosLines = orderedBooks
+      .map((b, i) => {
         const sc = verdict.scenarios.find((s) => s.bookId === b.id);
         const eff = Math.floor(getEffectiveScore(b, userRatings));
-        return `• ${b.title} (${b.pages} págs · Encaixe ${eff} · Técnica ${Math.floor(b.notaTecnica)}): ${sc ? `${sc.label} — ${sc.reason}` : b.veredito}`;
+        return `#${i + 1} ${b.title} (${b.pages}p · Encaixe ${eff}): ${sc ? `${sc.label} — ${sc.reason}` : b.veredito}`;
       })
       .join('\n');
 
@@ -320,7 +436,7 @@ export const DuelModal: React.FC<DuelModalProps> = ({
   const copyDuelToClipboard = async () => {
     await navigator.clipboard.writeText(generateDuelText());
     setCopiedAlert(true);
-    setTimeout(() => setCopiedAlert(false), 2600);
+    setTimeout(() => setCopiedAlert(false), 2400);
   };
 
   return (
@@ -330,128 +446,97 @@ export const DuelModal: React.FC<DuelModalProps> = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+        transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
         onClick={onClose}
         className="absolute inset-0 bg-black/45 backdrop-blur-sm z-10 cursor-pointer"
       />
 
-      {/* Modal Container — Transiciona suavemente de tamanho entre o loading de 2s e a ficha comparativa */}
+      {/* Modal Sheet */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.94, y: 24 }}
+        initial={{ opacity: 0, scale: 0.95, y: 24 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 16 }}
+        exit={{ opacity: 0, scale: 0.96, y: 16 }}
         transition={{
           type: 'spring',
-          damping: 28,
-          stiffness: 320,
-          mass: 0.85,
+          bounce: 0,
+          duration: 0.34,
         }}
         className={`relative w-full ${
           isIntroLoading
             ? 'max-w-md sm:max-w-lg md:max-w-xl'
-            : 'max-w-lg md:max-w-4xl lg:max-w-[1060px] xl:max-w-[1120px]'
-        } max-h-[92vh] sm:max-h-[88vh] bg-[#ffffff] border border-black/[0.08] rounded-t-3xl sm:rounded-3xl shadow-[0_25px_65px_-15px_rgba(0,0,0,0.25)] flex flex-col overflow-hidden text-[#1d1d1f] z-20 will-change-transform transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]`}
+            : 'max-w-lg md:max-w-4xl lg:max-w-[1040px]'
+        } max-h-[93dvh] sm:max-h-[89vh] bg-white border border-black/[0.08] rounded-t-3xl sm:rounded-3xl shadow-[0_25px_65px_-15px_rgba(0,0,0,0.26)] flex flex-col overflow-hidden text-[#1d1d1f] z-20 will-change-transform transition-[max-width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]`}
       >
-        {/* iOS Handle Indicator on mobile */}
-        <div className="w-10 h-1 bg-neutral-300 rounded-full mx-auto mt-2 sm:hidden shrink-0" />
+        {/* iOS Handle */}
+        <div className="w-9 h-1 bg-neutral-300/90 rounded-full mx-auto mt-2 sm:hidden shrink-0" />
 
-        {/* Copy Confirmation Toast */}
+        {/* Copy Toast */}
         <AnimatePresence>
           {copiedAlert && (
             <motion.div
-              initial={{ opacity: 0, y: -20, scale: 0.94 }}
+              initial={{ opacity: 0, y: -16, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -12, scale: 0.94 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 420 }}
-              className="absolute top-3 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#1d1d1f] text-white shadow-xl flex items-center gap-2 text-xs font-semibold border border-white/10 pointer-events-none select-none"
+              exit={{ opacity: 0, y: -10, scale: 0.95 }}
+              transition={{ type: 'spring', bounce: 0, duration: 0.25 }}
+              className="absolute top-3 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full bg-[#1d1d1f] text-white shadow-xl flex items-center gap-1.5 text-xs font-semibold border border-white/10 pointer-events-none select-none"
             >
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               <span>Comparativo copiado!</span>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Floating Corner Controls — sem barra branca larga para nunca cortar a sombra superior da capa */}
-        <div className="absolute top-2.5 right-3.5 sm:top-3 sm:right-5 z-30 flex items-center gap-1">
+        {/* Floating Corner Controls */}
+        <div className="absolute top-2.5 right-3 sm:top-3 sm:right-4 z-30 flex items-center gap-1">
           {!isIntroLoading && (
             <motion.button
-              initial={{ opacity: 0, scale: 0.85 }}
+              initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
-              whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.92 }}
               onClick={copyDuelToClipboard}
-              title="Copiar Comparativo"
-              className="p-2 rounded-full bg-white/80 backdrop-blur-md hover:bg-neutral-100 text-[#86868b] hover:text-[#1d1d1f] transition-colors cursor-pointer"
+              title="Copiar comparativo"
+              className="p-2 rounded-full bg-white/85 backdrop-blur-md hover:bg-neutral-100 text-[#86868b] hover:text-[#1d1d1f] transition-colors cursor-pointer"
             >
               <Share2 className="w-4 h-4" />
             </motion.button>
           )}
           <motion.button
-            whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.92 }}
             onClick={onClose}
             aria-label="Fechar"
-            className="p-2 rounded-full bg-white/80 backdrop-blur-md hover:bg-neutral-100 text-[#86868b] hover:text-[#1d1d1f] transition-colors cursor-pointer"
+            className="p-2 rounded-full bg-white/85 backdrop-blur-md hover:bg-neutral-100 text-[#86868b] hover:text-[#1d1d1f] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </motion.button>
         </div>
 
-        {/* Main Content with 2-Second Editorial Intro Stage & Generous Top Headroom for Cover Glow */}
-        <div className="overflow-y-auto px-5 sm:px-6 md:px-8 pt-6 pb-5 sm:pt-7 sm:pb-6 md:pt-7 md:pb-7 hide-scrollbar flex-1">
+        {/* Scrollable Content */}
+        <div className="overflow-y-auto px-4 sm:px-6 md:px-7 pt-5 pb-6 sm:pt-6 sm:pb-6 hide-scrollbar flex-1">
           <AnimatePresence mode="wait" initial={false}>
             {isIntroLoading ? (
-              /* Estágio de Loading de 2 Segundos — Apenas as capas, os títulos e a barra minimalista */
+              /* Intro Rápida (<1s) */
               <motion.div
                 key="duel-intro-loading"
-                initial={{ opacity: 0, y: 8 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.97, filter: 'blur(3px)' }}
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                className="py-7 sm:py-9 flex flex-col items-center justify-center text-center space-y-6 select-none"
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                className="py-7 sm:py-9 flex flex-col items-center justify-center text-center space-y-5 select-none"
               >
-                {/* Capas lado a lado parelhas durante os 2s */}
-                <div className="flex items-center justify-center gap-5 sm:gap-7 pt-2">
+                <div className="flex items-center justify-center gap-4 sm:gap-6 pt-1">
                   {books.map((book, idx) => (
                     <motion.div
                       key={`intro-${book.id}`}
-                      initial={{
-                        opacity: 0,
-                        x: idx === 0 ? -14 : 14,
-                        scale: 0.92,
-                      }}
-                      animate={{
-                        opacity: 1,
-                        x: 0,
-                        scale: 1,
-                      }}
+                      initial={{ opacity: 0, y: 10, scale: 0.94 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
                       transition={{
                         type: 'spring',
-                        stiffness: 320,
-                        damping: 26,
-                        delay: idx * 0.07,
+                        bounce: 0,
+                        duration: 0.32,
+                        delay: idx * 0.05,
                       }}
-                      className="relative w-24 sm:w-28 md:w-32"
+                      className="relative w-22 sm:w-26 md:w-28"
                     >
-                      {book.coverUrl && (
-                        <div
-                          aria-hidden="true"
-                          className="absolute -inset-2 rounded-2xl overflow-hidden pointer-events-none -z-10 opacity-45"
-                          style={{
-                            transform: 'translate3d(0, 6px, 0)',
-                            filter: 'blur(16px) saturate(1.25)',
-                          }}
-                        >
-                          <img
-                            src={book.coverUrl}
-                            alt=""
-                            className="w-full h-full object-cover"
-                            loading="eager"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                          />
-                        </div>
-                      )}
                       <BookCover
                         title={book.title}
                         author={book.author}
@@ -463,96 +548,73 @@ export const DuelModal: React.FC<DuelModalProps> = ({
                   ))}
                 </div>
 
-                {/* Apenas os títulos com shimmer + Barra Hairline de 2s */}
-                <div className="space-y-3 flex flex-col items-center px-3">
-                  <p className="text-sm sm:text-base font-bold tracking-[-0.02em] step-text-shimmer max-w-sm leading-snug">
-                    {books.map((b) => b.title).join(' vs. ')}
-                  </p>
-
-                  <div className="w-36 sm:w-44 h-[2px] rounded-full bg-black/[0.07] overflow-hidden">
-                    <motion.div
-                      className="h-full bg-[#1d1d1f] rounded-full origin-left"
-                      initial={{ scaleX: 0.08 }}
-                      animate={{ scaleX: 1 }}
-                      transition={{
-                        duration: INTRO_DURATION_MS / 1000,
-                        ease: [0.22, 1, 0.36, 1],
-                      }}
-                    />
-                  </div>
+                <div className="w-36 sm:w-44 h-[2px] rounded-full bg-black/[0.08] overflow-hidden">
+                  <motion.div
+                    className="h-full bg-[#1d1d1f] rounded-full origin-left"
+                    initial={{ scaleX: 0.1 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{
+                      duration: INTRO_DURATION_MS / 1000,
+                      ease: [0.23, 1, 0.32, 1],
+                    }}
+                  />
                 </div>
               </motion.div>
             ) : (
-              /* Resultado do Comparativo: Mobile = Capas Lado a Lado | Desktop = Capas em 1 Coluna Vertical */
+              /* Layout Visual-First: Capas Identificadas por Cor + Veredito Enxuto + Radar + Raio-X */
               <motion.div
                 key="duel-comparison-content"
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-                className="flex flex-col md:grid md:grid-cols-12 md:gap-7 lg:gap-8 items-center"
+                transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                className="flex flex-col md:grid md:grid-cols-12 md:gap-7 items-stretch"
               >
-                {/* Left Area: Side-by-side row on Mobile (< md), Single Vertical Column on Desktop (md:) */}
-                <div className="w-full md:col-span-4 lg:col-span-3">
+                {/* COLUNA ESQUERDA (Desktop) / TOPO (Mobile): Capas com Código de Cor */}
+                <div className="w-full md:col-span-3 md:flex md:flex-col md:justify-center">
                   <div
-                    className={`w-full pt-3 pb-1 ${
-                      books.length === 3
-                        ? 'grid grid-cols-3 gap-2.5 items-center'
-                        : 'grid grid-cols-2 gap-4 items-center'
-                    } md:flex md:flex-col md:items-center md:justify-center md:space-y-5`}
+                    className={`w-full pt-2 pb-1 ${
+                      orderedBooks.length === 3
+                        ? 'grid grid-cols-3 gap-2.5 items-end'
+                        : 'grid grid-cols-2 gap-5 items-end max-w-[300px] mx-auto md:max-w-none'
+                    } md:flex md:flex-col md:items-center md:gap-4`}
                   >
                     {orderedBooks.map((book, idx) => {
-                      const isWinner = book.id === winnerBook?.id;
-                      const effectiveScore = getEffectiveScore(book, userRatings);
-                      const isUserRated = Boolean(userRatings?.[book.id]);
+                      const isWinner = idx === 0;
+                      const palette = CONTENDER_PALETTES[idx % CONTENDER_PALETTES.length];
+                      const isDimmed = Boolean(focusedBookId && focusedBookId !== book.id);
+                      const isFocused = focusedBookId === book.id;
 
                       const coverWidthClass = isWinner
-                        ? books.length === 3
-                          ? 'w-full max-w-[105px] sm:max-w-[125px] md:w-32'
-                          : 'w-full max-w-[136px] sm:max-w-[152px] md:w-38'
-                        : books.length === 3
-                          ? 'w-full max-w-[90px] sm:max-w-[108px] md:w-22'
-                          : 'w-full max-w-[114px] sm:max-w-[130px] md:w-28';
+                        ? orderedBooks.length === 3
+                          ? 'w-full max-w-[100px] sm:max-w-[116px] md:w-28'
+                          : 'w-full max-w-[120px] sm:max-w-[134px] md:w-32'
+                        : orderedBooks.length === 3
+                          ? 'w-full max-w-[86px] sm:max-w-[100px] md:w-22'
+                          : 'w-full max-w-[106px] sm:max-w-[120px] md:w-26';
 
                       return (
-                        <motion.div
+                        <motion.button
+                          type="button"
                           key={book.id}
-                          initial={{ opacity: 0, y: 12, scale: 0.94 }}
                           animate={{
-                            opacity: isWinner ? 1 : 0.48,
-                            y: 0,
-                            scale: isWinner ? 1.03 : 0.93,
+                            opacity: isDimmed ? 0.38 : 1,
+                            scale: isFocused ? 1.03 : isDimmed ? 0.95 : 1,
                           }}
-                          whileHover={{
-                            opacity: 1,
-                            scale: isWinner ? 1.05 : 0.98,
-                          }}
-                          transition={{
-                            type: 'spring',
-                            stiffness: 290,
-                            damping: 26,
-                            mass: 0.85,
-                            delay: idx * 0.06,
-                          }}
-                          onClick={() => onSelectBook(book)}
-                          className={`flex flex-col items-center text-center cursor-pointer group select-none w-full ${
-                            !isWinner
-                              ? 'saturate-[0.55] hover:saturate-100 transition-[filter] duration-300'
-                              : ''
-                          }`}
-                          title={`Abrir ficha de ${book.title}`}
+                          whileTap={{ scale: 0.96 }}
+                          transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+                          onClick={() => toggleFocusBook(book.id)}
+                          className="flex flex-col items-center text-center cursor-pointer group select-none w-full focus:outline-none"
+                          title={`Destacar ${book.title} no comparativo`}
                         >
-                          <div className={`relative ${coverWidthClass} mx-auto mb-2.5`}>
-                            {/* Soft ambient cover glow behind the winning book */}
-                            {isWinner && book.coverUrl && (
-                              <motion.div
+                          <div className={`relative ${coverWidthClass} mx-auto mb-2`}>
+                            {/* Glow suave na capa #1 ou no livro destacado */}
+                            {(isWinner || isFocused) && book.coverUrl && (
+                              <div
                                 aria-hidden="true"
-                                initial={{ opacity: 0, scale: 0.9 }}
-                                animate={{ opacity: 0.58, scale: 1.04 }}
-                                transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                                className="absolute -inset-2.5 rounded-2xl overflow-hidden pointer-events-none -z-10"
+                                className="absolute -inset-2 rounded-2xl overflow-hidden pointer-events-none -z-10 opacity-45"
                                 style={{
                                   transform: 'translate3d(0, 4px, 0)',
-                                  filter: 'blur(16px) saturate(1.35)',
+                                  filter: 'blur(14px) saturate(1.3)',
                                 }}
                               >
                                 <img
@@ -563,7 +625,7 @@ export const DuelModal: React.FC<DuelModalProps> = ({
                                   decoding="async"
                                   referrerPolicy="no-referrer"
                                 />
-                              </motion.div>
+                              </div>
                             )}
 
                             <BookCover
@@ -575,258 +637,469 @@ export const DuelModal: React.FC<DuelModalProps> = ({
                             />
                           </div>
 
-                          {/* Metadata Centered under Each Cover */}
-                          <div className="space-y-0.5 max-w-[165px] sm:max-w-[200px] px-1">
-                            <h4
-                              className={`text-xs sm:text-[13px] truncate leading-snug tracking-tight ${
-                                isWinner ? 'font-bold text-[#1d1d1f]' : 'font-semibold text-[#1d1d1f]'
-                              }`}
-                            >
-                              {book.title}
-                            </h4>
-                            <p className="text-[10.5px] text-[#86868b] truncate">
-                              {book.pages} págs • {isUserRated ? 'Nota' : 'Encaixe'}{' '}
-                              {Math.floor(effectiveScore)}
-                            </p>
+                          {/* Identidade compacta: Bolinha de cor + Título + Páginas (sem repetir Encaixe) */}
+                          <div className="w-full max-w-[120px] md:max-w-[170px] space-y-0.5 px-0.5">
+                            <div className="flex items-center justify-center gap-1.5 min-w-0">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${palette.dot}`} />
+                              <span
+                                className={`text-[11.5px] sm:text-xs truncate leading-tight tracking-tight ${
+                                  isWinner || isFocused
+                                    ? 'font-bold text-[#1d1d1f]'
+                                    : 'font-semibold text-[#48484a]'
+                                }`}
+                              >
+                                {book.title}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-center gap-1.5 text-[10px] text-[#86868b] font-score">
+                              {isWinner && (
+                                <span className="font-bold text-emerald-700">#1</span>
+                              )}
+                              <span>{book.pages} págs</span>
+                            </div>
                           </div>
-                        </motion.div>
+                        </motion.button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Right Column: Staggered Editorial Comparison */}
-                <div className="w-full md:col-span-8 lg:col-span-9 space-y-3.5 min-w-0 mt-4 md:mt-0">
-                  {/* 1. Header */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.28, delay: 0.04, ease: [0.22, 1, 0.36, 1] }}
-                    className="space-y-1 text-center sm:text-left"
-                  >
-                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-neutral-100 border border-neutral-200/80 text-[#86868b]">
-                        Comparativo de Leitura
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] text-[#86868b] bg-neutral-100 border border-neutral-200/80 font-score font-semibold">
-                        {books.map((b) => `${b.pages} págs`).join(' vs. ')}
-                      </span>
-                    </div>
+                {/* COLUNA DIREITA (Desktop) / CORPO (Mobile): Veredito Direto + Radar + Raio-X + Clima */}
+                <div className="w-full md:col-span-9 space-y-3 min-w-0 mt-3.5 md:mt-0">
+                  {/* 1. Faixa de Decisão Enxuta (Zero título repetido, 1 frase seca + CTA) */}
+                  <div className="rounded-2xl bg-neutral-50/95 border border-neutral-200/80 px-3.5 py-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 bg-emerald-500 ${
+                            isRefiningWithAi ? 'animate-pulse' : ''
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <span className="text-[9.5px] font-bold uppercase tracking-wider text-[#86868b] block leading-none mb-0.5">
+                            {isRefiningWithAi ? 'Calibrando escolha…' : 'Comece por'}
+                          </span>
+                          <h2 className="text-sm sm:text-[15px] font-extrabold text-[#1d1d1f] tracking-tight truncate leading-tight">
+                            {winnerBook.title}
+                          </h2>
+                        </div>
+                      </div>
 
-                    <h2 className="text-lg sm:text-2xl md:text-[24px] font-extrabold tracking-tight text-[#1d1d1f] leading-tight">
-                      {books.map((b) => b.title).join(' vs. ')}
-                    </h2>
-                  </motion.div>
-
-                  {/* 2. Veredito Comparativo Banner + Botão na Cor Vibrante da Capa do Livro Vencedor */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.32, delay: 0.09, ease: [0.22, 1, 0.36, 1] }}
-                    className="p-3.5 md:p-4 rounded-2xl bg-gradient-to-br from-neutral-50 to-neutral-100/70 border border-neutral-200/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
-                  >
-                    <div className="space-y-1 flex-1 min-w-0">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#86868b] block">
-                        {isRefiningWithAi ? 'Calibrando Veredito Comparativo...' : 'Veredito Comparativo'}
-                      </span>
-                      <p className="text-xs sm:text-sm font-semibold text-[#1d1d1f] italic leading-relaxed">
-                        "{verdict.headline}"
-                      </p>
-                    </div>
-
-                    <div className="shrink-0 self-start sm:self-center">
                       <button
                         type="button"
-                        onClick={() => winnerBook && onSelectBook(winnerBook)}
+                        onClick={() => onSelectBook(winnerBook)}
                         style={
                           winnerCoverTheme
                             ? {
                                 background: winnerCoverTheme.bg,
                                 borderColor: winnerCoverTheme.border,
-                                boxShadow: `${winnerCoverTheme.shadow}, inset 0 1px 0 rgba(255,255,255,0.32)`,
+                                boxShadow: `${winnerCoverTheme.shadow}, inset 0 1px 0 rgba(255,255,255,0.28)`,
                               }
                             : undefined
                         }
-                        className="group/cta relative isolate inline-flex items-center gap-2 pl-3.5 pr-2.5 py-1.5 rounded-full bg-[#1d1d1f] text-white font-bold text-[11px] tracking-tight border border-white/20 shadow-[0_6px_16px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.28)] overflow-hidden transition-all duration-200 cursor-pointer hover:brightness-110 active:scale-95 select-none"
-                        title={`Abrir ficha de ${winnerBook?.title}`}
+                        className="group/cta relative isolate shrink-0 inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-full bg-[#1d1d1f] text-white font-bold text-[11px] tracking-tight border border-white/20 shadow-sm overflow-hidden transition-all duration-150 cursor-pointer hover:brightness-110 active:scale-95 select-none"
                       >
-                        {/* Fallback/Reforço GPU caso o host da imagem bloqueie leitura de canvas por CORS */}
-                        {!winnerCoverTheme && winnerBook?.coverUrl && (
+                        {!winnerCoverTheme && winnerBook.coverUrl && (
                           <img
                             src={winnerBook.coverUrl}
                             alt=""
                             aria-hidden="true"
-                            loading="eager"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                            className="absolute inset-0 w-full h-full object-cover scale-[2.2] blur-lg saturate-[2.8] brightness-[0.82] contrast-[1.2] pointer-events-none -z-10 transition-transform duration-300 group-hover/cta:scale-[2.4]"
+                            className="absolute inset-0 w-full h-full object-cover scale-[2.2] blur-lg saturate-[2.4] brightness-[0.8] pointer-events-none -z-10"
                           />
                         )}
                         <span
                           aria-hidden="true"
-                          className="absolute inset-0 bg-gradient-to-b from-white/18 via-transparent to-black/22 pointer-events-none -z-10"
+                          className="absolute inset-0 bg-gradient-to-b from-white/15 via-transparent to-black/20 pointer-events-none -z-10"
                         />
-
-                        <span className="relative z-10 truncate max-w-[190px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
-                          Comece por {winnerBook?.title}
+                        <span className="relative z-10 drop-shadow-[0_1px_1px_rgba(0,0,0,0.4)]">
+                          Ver ficha
                         </span>
-                        <span className="relative z-10 w-4.5 h-4.5 rounded-full bg-white/22 group-hover/cta:bg-white/32 flex items-center justify-center transition-colors backdrop-blur-2xs">
-                          <ArrowUpRight className="w-3 h-3 text-white stroke-[2.5]" />
+                        <span className="relative z-10 w-4 h-4 rounded-full bg-white/22 flex items-center justify-center">
+                          <ArrowUpRight className="w-2.5 h-2.5 text-white stroke-[2.5]" />
                         </span>
                       </button>
                     </div>
-                  </motion.div>
 
-                  {/* 3. Compact Side-by-Side Occasion Cards */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.32, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                    className={`grid grid-cols-1 ${
-                      books.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-                    } gap-2.5`}
-                  >
-                    {books.map((book) => {
-                      const scenario = verdict.scenarios.find((s) => s.bookId === book.id);
-                      const isWinner = book.id === winnerBook?.id;
+                    <p className="text-[12px] sm:text-[12.5px] text-[#48484a] leading-snug line-clamp-2">
+                      {verdict.headline}
+                    </p>
+                  </div>
 
-                      return (
-                        <div
-                          key={`scenario-${book.id}`}
-                          onClick={() => onSelectBook(book)}
-                          className="px-3.5 py-2.5 rounded-xl bg-neutral-50/90 hover:bg-neutral-100/80 border border-neutral-200/75 hover:border-neutral-300 transition-all cursor-pointer group space-y-1"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span
-                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                  isWinner ? 'bg-[#1d1d1f]' : 'bg-neutral-300'
+                  {/* 2. Bloco Visual Principal: Radar DNA + Matriz Raio-X lado a lado no desktop */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+                    {/* 2A. Gráfico Radar Interativo ("DNA Comparado") */}
+                    <div className="lg:col-span-6 rounded-2xl bg-neutral-50/75 border border-neutral-200/80 p-3 flex flex-col justify-between">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#86868b]">
+                          DNA Comparado
+                        </span>
+                        {/* Filtro rápido por obra */}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setFocusState({ key: booksKey, id: null })}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors cursor-pointer ${
+                              focusedBookId === null
+                                ? 'bg-[#1d1d1f] text-white border-[#1d1d1f]'
+                                : 'bg-white text-[#6e6e73] border-neutral-200 hover:border-neutral-300'
+                            }`}
+                          >
+                            Todos
+                          </button>
+                          {orderedBooks.map((book, idx) => {
+                            const palette = CONTENDER_PALETTES[idx % CONTENDER_PALETTES.length];
+                            const active = focusedBookId === book.id;
+                            return (
+                              <button
+                                key={`filter-${book.id}`}
+                                type="button"
+                                onClick={() => toggleFocusBook(book.id)}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
+                                  active
+                                    ? palette.pillActive
+                                    : 'bg-white text-[#6e6e73] border-neutral-200 hover:border-neutral-300'
                                 }`}
-                              />
-                              <span className="text-xs font-bold text-[#1d1d1f] truncate group-hover:text-black">
-                                {book.title}
-                              </span>
-                            </div>
-                            {scenario && (
-                              <span className="text-[10px] font-semibold text-[#86868b] truncate shrink-0">
-                                {scenario.label}
-                              </span>
-                            )}
-                          </div>
-
-                          {scenario && (
-                            <p className="text-[11px] text-[#636366] leading-snug line-clamp-2">
-                              {scenario.reason}
-                            </p>
-                          )}
+                                title={book.title}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${palette.dot}`} />
+                                <span>#{idx + 1}</span>
+                              </button>
+                            );
+                          })}
                         </div>
-                      );
-                    })}
-                  </motion.div>
-
-                  {/* 4. Critérios do Veredito — Telemetria Comparada com Barras 3D Animadas */}
-                  <motion.div
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.35, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                    className="space-y-2 pt-0.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#86868b]">
-                        <Gauge className="w-3.5 h-3.5 text-[#1d1d1f]" />
-                        <span>Critérios do Veredito</span>
                       </div>
-                      <span className="text-[10px] text-[#86868b] font-score font-semibold">
-                        Telemetria Comparada
-                      </span>
+
+                      {/* Hexágono SVG limpo e sem corte de labels */}
+                      <svg
+                        viewBox="0 0 300 228"
+                        className="w-full max-w-[295px] mx-auto h-auto select-none overflow-visible"
+                        role="img"
+                        aria-label="Gráfico comparativo de critérios dos livros"
+                      >
+                        {/* Anéis concêntricos (2.5, 5, 7.5, 10) */}
+                        {[0.25, 0.5, 0.75, 1].map((ring) => (
+                          <polygon
+                            key={ring}
+                            points={RADAR_AXES.map((axis) => {
+                              const [x, y] = polarPoint(axis.angle, ring);
+                              return `${x.toFixed(1)},${y.toFixed(1)}`;
+                            }).join(' ')}
+                            fill={ring === 1 ? 'rgba(255,255,255,0.65)' : 'none'}
+                            stroke="#e5e5ea"
+                            strokeWidth={ring === 1 ? 1 : 0.75}
+                          />
+                        ))}
+
+                        {/* Eixos radiais */}
+                        {RADAR_AXES.map((axis) => {
+                          const [x, y] = polarPoint(axis.angle, 1);
+                          return (
+                            <line
+                              key={`spoke-${axis.id}`}
+                              x1={RADAR_CX}
+                              y1={RADAR_CY}
+                              x2={x}
+                              y2={y}
+                              stroke="#e5e5ea"
+                              strokeWidth={0.75}
+                            />
+                          );
+                        })}
+
+                        {/* Polígonos dos livros (renderiza #3 -> #2 -> #1 para o #1 ficar em destaque no topo) */}
+                        {[...orderedBooks]
+                          .map((book, idx) => ({ book, idx }))
+                          .sort((a, b) => {
+                            if (focusedBookId === a.book.id) return 1;
+                            if (focusedBookId === b.book.id) return -1;
+                            return b.idx - a.idx;
+                          })
+                          .map(({ book, idx }) => {
+                            const palette = CONTENDER_PALETTES[idx % CONTENDER_PALETTES.length];
+                            const vals = RADAR_AXES.map((axis) => axis.getValue(book));
+                            const points = buildHexPoints(vals);
+                            const isDimmed = Boolean(focusedBookId && focusedBookId !== book.id);
+                            const isFocused = focusedBookId === book.id;
+
+                            return (
+                              <g key={`poly-${book.id}`}>
+                                <motion.polygon
+                                  initial={{ opacity: 0, scale: 0.7 }}
+                                  animate={{
+                                    opacity: isDimmed ? 0.16 : 1,
+                                    scale: 1,
+                                  }}
+                                  transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
+                                  style={{ transformOrigin: `${RADAR_CX}px ${RADAR_CY}px` }}
+                                  points={points}
+                                  fill={palette.fill}
+                                  fillOpacity={isFocused ? 0.3 : idx === 0 && !focusedBookId ? 0.22 : 0.14}
+                                  stroke={palette.stroke}
+                                  strokeWidth={isFocused ? 2.4 : idx === 0 ? 2 : 1.6}
+                                  strokeLinejoin="round"
+                                  strokeDasharray={isDimmed ? '3 3' : undefined}
+                                />
+
+                                {/* Pontos nos vértices */}
+                                {!isDimmed &&
+                                  RADAR_AXES.map((axis, axisIdx) => {
+                                    const ratio = Math.min(1, Math.max(0.15, vals[axisIdx] / 10));
+                                    const [px, py] = polarPoint(axis.angle, ratio);
+                                    return (
+                                      <g key={`dot-${book.id}-${axis.id}`}>
+                                        <circle
+                                          cx={px}
+                                          cy={py}
+                                          r={isFocused ? 3.5 : 2.6}
+                                          fill="#ffffff"
+                                          stroke={palette.stroke}
+                                          strokeWidth={1.8}
+                                        />
+                                        {isFocused && (
+                                          <text
+                                            x={px + Math.cos(axis.angle) * 11}
+                                            y={py + Math.sin(axis.angle) * 10 + 3}
+                                            textAnchor="middle"
+                                            fontSize="9.5"
+                                            fontWeight="800"
+                                            fill={palette.stroke}
+                                          >
+                                            {vals[axisIdx]}
+                                          </text>
+                                        )}
+                                      </g>
+                                    );
+                                  })}
+                              </g>
+                            );
+                          })}
+
+                        {/* Rótulos dos 6 eixos */}
+                        {RADAR_AXES.map((axis) => {
+                          const [lx, ly] = polarPoint(axis.angle, 1.19);
+                          const cos = Math.cos(axis.angle);
+                          const anchor =
+                            Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end';
+                          const dy =
+                            axis.angle === -Math.PI / 2
+                              ? -2
+                              : axis.angle === Math.PI / 2
+                                ? 8
+                                : 3;
+
+                          return (
+                            <text
+                              key={`lbl-${axis.id}`}
+                              x={lx}
+                              y={ly + dy}
+                              textAnchor={anchor}
+                              fontSize="9.5"
+                              fontWeight="600"
+                              fill="#6e6e73"
+                              letterSpacing="0.01em"
+                            >
+                              {axis.label}
+                            </text>
+                          );
+                        })}
+                      </svg>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                      {criteriaList.map((crit, critIdx) => {
-                        const scores = books.map((b) => crit.getValue(b));
-                        const maxScore = Math.max(...scores);
-
-                        return (
-                          <motion.div
-                            key={crit.id}
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{
-                              duration: 0.28,
-                              delay: 0.2 + critIdx * 0.035,
-                              ease: [0.22, 1, 0.36, 1],
-                            }}
-                            className="p-3 rounded-xl bg-neutral-50 hover:bg-neutral-100/70 border border-neutral-200/70 transition-colors space-y-2 shadow-2xs hover:border-neutral-300"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              {crit.icon}
-                              <span className="text-[13px] font-bold text-[#1d1d1f] tracking-tight truncate">
-                                {crit.label}
+                    {/* 2B. Matriz Visual "Raio-X" (1 tabela limpa com mini-capas no cabeçalho — zero repetição de títulos) */}
+                    <div className="lg:col-span-6 rounded-2xl bg-white border border-neutral-200/80 overflow-hidden flex flex-col">
+                      {/* Cabeçalho com mini-capas */}
+                      <div
+                        className="grid items-center bg-neutral-50/90 border-b border-neutral-200/75 px-3 py-2 gap-1.5"
+                        style={{
+                          gridTemplateColumns: `minmax(88px, 1.15fr) repeat(${orderedBooks.length}, minmax(0, 1fr))`,
+                        }}
+                      >
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#86868b]">
+                          Raio-X
+                        </span>
+                        {orderedBooks.map((book, idx) => {
+                          const palette = CONTENDER_PALETTES[idx % CONTENDER_PALETTES.length];
+                          const isFocused = focusedBookId === book.id;
+                          return (
+                            <button
+                              key={`col-head-${book.id}`}
+                              type="button"
+                              onClick={() => toggleFocusBook(book.id)}
+                              className={`flex items-center justify-center gap-1.5 py-0.5 rounded-lg transition-colors cursor-pointer ${
+                                isFocused ? palette.colTint : 'hover:bg-neutral-100'
+                              }`}
+                              title={book.title}
+                            >
+                              {book.coverUrl ? (
+                                <img
+                                  src={book.coverUrl}
+                                  alt={book.title}
+                                  className="w-4 h-6 rounded-[3px] object-cover shadow-2xs border border-black/10 shrink-0"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : null}
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${palette.dot}`} />
+                              <span className="text-[10.5px] font-bold text-[#1d1d1f]">
+                                #{idx + 1}
                               </span>
-                            </div>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                            <div className="space-y-1.5">
-                              {books.map((book) => {
-                                const val = crit.getValue(book);
-                                const isLeader = val === maxScore;
-                                const tone = getScoreTone(val);
-                                const targetWidth = `${Math.min(100, Math.max(8, Math.floor(val) * 10))}%`;
+                      {/* Linhas de métricas */}
+                      <div className="divide-y divide-neutral-100 flex-1">
+                        {matrixRows.map((row) => {
+                          const Icon = row.icon;
+                          const maxVal = Math.max(...row.values);
+
+                          return (
+                            <div
+                              key={row.id}
+                              className="grid items-center px-3 py-2 gap-1.5"
+                              style={{
+                                gridTemplateColumns: `minmax(88px, 1.15fr) repeat(${orderedBooks.length}, minmax(0, 1fr))`,
+                              }}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <Icon className="w-3.5 h-3.5 text-[#6e6e73] shrink-0 stroke-[2]" />
+                                <span className="text-[11.5px] font-semibold text-[#1d1d1f] truncate">
+                                  {row.label}
+                                </span>
+                              </div>
+
+                              {orderedBooks.map((book, idx) => {
+                                const val = row.values[idx];
+                                const palette = CONTENDER_PALETTES[idx % CONTENDER_PALETTES.length];
+                                const isLeader = row.isPages
+                                  ? val === minPages && maxPages - minPages >= 20
+                                  : val === maxVal;
+                                const isFocused = focusedBookId === book.id;
+                                const isDimmed = Boolean(focusedBookId && focusedBookId !== book.id);
+                                const barPct = row.isPages
+                                  ? Math.min(100, Math.max(18, Math.round((val / maxPages) * 100)))
+                                  : Math.min(100, Math.max(12, val * 10));
 
                                 return (
-                                  <div key={`${crit.id}-${book.id}`} className="space-y-0.5">
-                                    <div className="flex items-center justify-between text-[11px] gap-1.5">
-                                      <span
-                                        className={`truncate ${
-                                          isLeader
-                                            ? 'font-bold text-[#1d1d1f]'
-                                            : 'font-medium text-[#86868b]'
-                                        }`}
-                                      >
-                                        {book.title}
-                                      </span>
-                                      <span
-                                        className={`font-score shrink-0 ${
-                                          isLeader
-                                            ? 'font-extrabold text-[#1d1d1f]'
-                                            : 'font-semibold text-[#86868b]'
-                                        }`}
-                                      >
-                                        {val}
-                                      </span>
-                                    </div>
-
-                                    {/* 3D Tactile Progress Track with Animated Entrance */}
-                                    <div className="w-full h-2 rounded-full overflow-hidden bg-neutral-200/90 shadow-[inset_0_1px_2px_rgba(0,0,0,0.16),0_1px_1px_rgba(255,255,255,0.8)] border border-neutral-300/40 p-[1px]">
+                                  <div
+                                    key={`${row.id}-${book.id}`}
+                                    className={`flex flex-col items-center justify-center rounded-md py-0.5 px-1 transition-opacity duration-150 ${
+                                      isFocused ? palette.colTint : ''
+                                    } ${isDimmed ? 'opacity-30' : 'opacity-100'}`}
+                                  >
+                                    <span
+                                      className={`text-[12px] font-score tabular-nums leading-none ${
+                                        isLeader
+                                          ? 'font-extrabold text-[#1d1d1f]'
+                                          : 'font-semibold text-[#86868b]'
+                                      }`}
+                                    >
+                                      {row.isPages ? `${val}p` : val}
+                                    </span>
+                                    <div className="w-full max-w-[54px] h-[3px] rounded-full bg-neutral-200/80 overflow-hidden mt-1">
                                       <motion.div
-                                        initial={{ width: '8%' }}
-                                        animate={{ width: targetWidth }}
-                                        transition={{
-                                          duration: 0.55,
-                                          delay: 0.24 + critIdx * 0.04,
-                                          ease: [0.22, 1, 0.36, 1],
-                                        }}
-                                        className={`h-full rounded-full relative overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_1px_rgba(255,255,255,0.7)] ${
-                                          !isLeader
-                                            ? 'bg-gradient-to-b from-neutral-400 to-neutral-500 opacity-55'
-                                            : tone === 'green'
-                                              ? 'bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-600'
-                                              : tone === 'yellow'
-                                                ? 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500'
-                                                : 'bg-gradient-to-b from-rose-400 via-rose-500 to-rose-600'
+                                        initial={{ width: '10%' }}
+                                        animate={{ width: `${barPct}%` }}
+                                        transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
+                                        className={`h-full rounded-full ${palette.bar} ${
+                                          isLeader || isFocused ? 'opacity-100' : 'opacity-35'
                                         }`}
-                                      >
-                                        <div className="absolute inset-x-0 top-0 h-[45%] bg-gradient-to-b from-white/55 to-transparent rounded-t-full pointer-events-none" />
-                                      </motion.div>
+                                      />
                                     </div>
                                   </div>
                                 );
                               })}
                             </div>
-                          </motion.div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 3. Seletor Compacto de Clima (1 card interativo no lugar de 3 caixas empilhadas) */}
+                  <div className="rounded-2xl bg-neutral-50/85 border border-neutral-200/80 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#86868b]">
+                        <Sparkles className="w-3 h-3 text-[#1d1d1f]" />
+                        <span>Clima de cada livro</span>
+                      </span>
+                      <span className="text-[10px] text-[#86868b]">Toque para alternar</span>
+                    </div>
+
+                    {/* Chips clicáveis com o rótulo curto de ocasião */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {orderedBooks.map((book, idx) => {
+                        const palette = CONTENDER_PALETTES[idx % CONTENDER_PALETTES.length];
+                        const scenario = verdict.scenarios.find((s) => s.bookId === book.id);
+                        const isSelected = activeMoodBook.id === book.id;
+
+                        return (
+                          <button
+                            key={`mood-chip-${book.id}`}
+                            type="button"
+                            onClick={() => {
+                              setMoodState({ key: booksKey, id: book.id });
+                              if (focusedBookId) {
+                                setFocusState({ key: booksKey, id: book.id });
+                              }
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all duration-150 cursor-pointer active:scale-95 ${
+                              isSelected
+                                ? `${palette.pillActive} shadow-2xs`
+                                : 'bg-white border-neutral-200/90 text-[#6e6e73] hover:border-neutral-300'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${palette.dot}`} />
+                            <span className="truncate max-w-[140px]">
+                              {scenario?.label || getShortBookLabel(book.title, 16)}
+                            </span>
+                          </button>
                         );
                       })}
                     </div>
-                  </motion.div>
+
+                    {/* Detalhe enxuto apenas do livro selecionado */}
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.div
+                        key={`mood-detail-${activeMoodBook.id}`}
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                        className="flex items-center justify-between gap-3 pt-1 border-t border-neutral-200/60"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-bold text-[#1d1d1f] truncate">
+                              {activeMoodBook.title}
+                            </span>
+                            {(activeMoodBook.genres || []).slice(0, 2).map((g) => (
+                              <span
+                                key={g}
+                                className="text-[9.5px] font-medium text-[#6e6e73] bg-neutral-200/65 px-1.5 py-0.5 rounded-md"
+                              >
+                                {g}
+                              </span>
+                            ))}
+                          </div>
+                          <p className="text-[11.5px] text-[#515154] leading-snug line-clamp-2">
+                            {activeMoodScenario?.reason || activeMoodBook.veredito}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onSelectBook(activeMoodBook)}
+                          className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-neutral-100 border border-neutral-200/90 text-[11px] font-bold transition-colors cursor-pointer active:scale-95 ${
+                            CONTENDER_PALETTES[activeMoodIndex % CONTENDER_PALETTES.length].badgeText
+                          }`}
+                        >
+                          <span>Ficha</span>
+                          <ArrowUpRight className="w-3 h-3 stroke-[2.5]" />
+                        </button>
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
                 </div>
               </motion.div>
             )}

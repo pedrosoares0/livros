@@ -745,7 +745,7 @@ Responda ESTRITAMENTE em JSON válido (array de 4 objetos):
 // ---------------------------------------------------------------------------
 // Duelo de Livros ("Qual eu leio primeiro?") — Desempate calibrado + Cache 0ms
 // ---------------------------------------------------------------------------
-const DUEL_CACHE_STORAGE_KEY = 'veredito_duel_cache_v1';
+const DUEL_CACHE_STORAGE_KEY = 'veredito_duel_cache_v2';
 const duelMemoryCache = new Map<string, BookDuelVerdict>();
 
 function getDuelCacheKey(books: BookEvaluation[]): string {
@@ -823,32 +823,35 @@ export function buildInstantDuelVerdict(books: BookEvaluation[]): BookDuelVerdic
 
   const scenarios = books.map((b) => {
     const c = b.criteria;
-    let label = b.genres?.[0] ? `${b.genres[0]} • ${b.pages} págs` : `${b.pages} páginas`;
+    let label = b.genres?.[0] || `${b.pages} páginas`;
 
     if (b.pages === minPages && books.some((other) => other.id !== b.id && other.pages > b.pages + 30)) {
-      label = `Leitura mais enxuta (${b.pages} págs)`;
-    } else if ((c?.tomSombrio ?? 0) === maxDark && (c?.tomSombrio ?? 0) >= 8 && !usedLabels.has('Tom mais sombrio & denso')) {
-      label = 'Tom mais sombrio & denso';
-    } else if ((c?.qualidadeTecnica ?? 0) === maxTech && !usedLabels.has('Primor técnico & prosa')) {
-      label = 'Primor técnico & prosa';
-    } else if ((c?.ritmo ?? 0) >= 8 && !usedLabels.has('Cadência mais ágil')) {
-      label = 'Cadência mais ágil';
+      label = `Tiro curto (${b.pages}p)`;
+    } else if ((c?.tomSombrio ?? 0) === maxDark && (c?.tomSombrio ?? 0) >= 8 && !usedLabels.has('Mais sombrio')) {
+      label = 'Mais sombrio';
+    } else if ((c?.qualidadeTecnica ?? 0) === maxTech && !usedLabels.has('Prosa mais afiada')) {
+      label = 'Prosa mais afiada';
+    } else if ((c?.ritmo ?? 0) >= 8 && !usedLabels.has('Ritmo direto')) {
+      label = 'Ritmo direto';
     }
     usedLabels.add(label);
+
+    const shortReason =
+      b.criteria?.ritmoDescricao && b.criteria.ritmoDescricao.length > 10
+        ? `${b.criteria.ritmoDescricao} em ${b.pages} páginas.`
+        : b.veredito || `${b.pages} páginas de ${b.genres?.[0]?.toLowerCase() || 'ficção'}.`;
 
     return {
       bookId: b.id,
       label,
-      reason: b.criteria?.ritmoDescricao
-        ? `${b.criteria.ritmoDescricao}. ${b.veredito}`
-        : b.veredito,
+      reason: shortReason.length > 96 ? shortReason.slice(0, 93).trimEnd() + '...' : shortReason,
     };
   });
 
   const headline = runnerUp
     ? Math.floor(winner.notaEncaixe) > Math.floor(runnerUp.notaEncaixe)
-      ? `${winner.title} leva vantagem no duelo pelo encaixe superior (${Math.floor(winner.notaEncaixe)} vs. ${Math.floor(runnerUp.notaEncaixe)}) e maior peso dramático para o seu gosto.`
-      : `Mesmo empatados em Encaixe (${Math.floor(winner.notaEncaixe)}), ${winner.title} sai na frente pelo equilíbrio entre ritmo, extensão (${winner.pages} págs) e impacto dramático.`
+      ? `${winner.title} abre vantagem em encaixe (${Math.floor(winner.notaEncaixe)} vs. ${Math.floor(runnerUp.notaEncaixe)}) com maior peso dramático.`
+      : `Empate em encaixe (${Math.floor(winner.notaEncaixe)}), mas ${winner.title} vence no equilíbrio entre fôlego (${winner.pages}p) e impacto.`
     : winner.veredito || `Comece por ${winner.title}.`;
 
   const comparativo = runnerUp
@@ -891,22 +894,24 @@ O leitor está em dúvida entre estas ${books.length} obras da estante dele e ab
 
 ${contendersBlock}
 
-Compare as obras com rigor cirúrgico para o perfil deste leitor (que valoriza concisão sem gordura, peso existencial/trágico, ritmo firme e rejeita prolixidade).
+Compare as obras com rigor cirúrgico e MÁXIMA concisão (a interface é visual — texto longo polui a tela).
 Determine:
 1. "winnerId": o ID exato ("${books.map((b) => b.id).join('" ou "')}") da obra que ele deve ler PRIMEIRO hoje.
-2. "headline": 1 frase direta, incisiva e sem spoilers cravando qual ler primeiro e o motivo central da vitória.
-3. "comparativo": 2 a 3 linhas contrastando diretamente o fôlego (páginas/ritmo), a densidade dramática e a diferença de clima entre elas.
-4. "scenarios": para CADA obra do duelo, um rótulo curto de ocasião ("label", máx 4 palavras, ex: "Tiro curto de domingo", "Imersão noturna e pesada", "Conceito sci-fi implacável") e 1 frase direta ("reason") dizendo em que momento/humor escolher aquela obra.
+2. "headline": 1 frase seca, direta e sem spoilers (MÁXIMO 110 caracteres) explicando por que essa obra vence o desempate. Sem clichês como "ressoa com sua preferência".
+3. "comparativo": 1 a 2 frases curtas contrastando fôlego e clima.
+4. "scenarios": para CADA obra do duelo:
+   - "label": rótulo curtíssimo de 2 a 3 palavras (ex: "Soco visceral", "Fábula árida", "Tensão moral", "Tiro curto").
+   - "reason": 1 frase telegráfica (MÁXIMO 85 caracteres) sobre o clima/diferencial daquela obra. PROIBIDO começar com "Escolha quando", "Escolha para" ou "Ideal para".
 
 Responda ESTRITAMENTE em JSON válido:
 {
   "winnerId": "${books[0].id}",
-  "headline": "Frase direta de decisão",
-  "comparativo": "Contraste objetivo de 2 a 3 linhas entre as obras",
+  "headline": "Frase curta e incisiva (até 110 caracteres)",
+  "comparativo": "Contraste breve entre fôlego e clima",
   "scenarios": [
     ${books
       .map(
-        (b) => `{ "bookId": "${b.id}", "label": "Ocasião curta", "reason": "Quando escolher esta obra em 1 frase sem spoilers" }`
+        (b) => `{ "bookId": "${b.id}", "label": "2 a 3 palavras", "reason": "Diferencial em 1 frase curta sem 'Escolha quando' (até 85 chars)" }`
       )
       .join(',\n    ')}
   ]
