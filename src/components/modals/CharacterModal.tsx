@@ -17,6 +17,7 @@ import {
   CharacterReading,
   getCharacterMeta,
   getCharacterCover,
+  getCharacterBooks,
   getCharacterRecommendedTrio,
   buildEvaluatedTitleSet,
 } from '../../data/characterReadings';
@@ -85,6 +86,16 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
       );
     }
   }, [recommendedBooks]);
+
+  // Pré-carrega em segundo plano as capas reservas do personagem para troca instantânea de trio
+  useEffect(() => {
+    if (!character) return;
+    const allCharacterBooks = getCharacterBooks(character, evaluatedSet, 12);
+    prefetchBookCovers(
+      allCharacterBooks.map((b) => b.coverUrl),
+      false
+    );
+  }, [character, evaluatedSet]);
 
   if (!character) return null;
 

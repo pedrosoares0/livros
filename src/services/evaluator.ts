@@ -647,7 +647,7 @@ export function evaluateBook(
     title: rawBook.title,
     author: rawBook.author || 'Autor a verificar',
     pages,
-    coverUrl: rawBook.coverUrl || 'https://covers.openlibrary.org/b/isbn/9780451524935-L.jpg',
+    coverUrl: rawBook.coverUrl || '',
     resumo,
     movieComparisons: movieComparisons.slice(0, 2),
     adaptacoes: text.includes('filme') || text.includes('cinema') ? 'Possui adaptação cinematográfica ou televisiva.' : 'Nenhuma adaptação relevante catalogada.',
