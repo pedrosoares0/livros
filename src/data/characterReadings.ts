@@ -11,6 +11,78 @@ const amz = (isbn10: string) => `https://images-na.ssl-images-amazon.com/images/
 
 export const CHARACTER_EXTRA_BOOKS: Partial<BookEvaluation>[] = [
   {
+    id: 'br-cair-da-noite',
+    title: 'O Cair da Noite',
+    author: 'Isaac Asimov & Robert Silverberg',
+    publisher: 'Aleph',
+    year: 1990,
+    pages: 360,
+    coverUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Publication116/v4/94/3a/06/943a0699-279a-b0a7-db4b-39b0e89eec2e/1041092022.jpg/600x900bb.jpg',
+    genres: ['Ficção Científica', 'Colapso Civilizatório', 'Clássico'],
+    resumo:
+      'No planeta Kalgash, iluminado permanentemente por seis sóis, a descoberta astronômica de um eclipse total que ocorre a cada dois mil anos ameaça enlouquecer uma civilização que jamais viu a escuridão e as estrelas.',
+  },
+  {
+    id: 'br-ficcoes',
+    title: 'Ficções',
+    author: 'Jorge Luis Borges',
+    publisher: 'Companhia das Letras',
+    year: 1944,
+    pages: 176,
+    coverUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Publication62/v4/6a/13/e7/6a13e7f8-5000-c42f-0c96-b9466a571ea2/1016042572.jpg/600x900bb.jpg',
+    genres: ['Contos', 'Filosófico', 'Clássico'],
+    resumo:
+      'Bibliotecas infinitas, loterias secretas, labirintos temporais e enciclopédias de mundos imaginários que começam a invadir o real compõem a obra-prima conceitual de Borges.',
+  },
+  {
+    id: 'br-aleph',
+    title: 'O Aleph',
+    author: 'Jorge Luis Borges',
+    publisher: 'Companhia das Letras',
+    year: 1949,
+    pages: 168,
+    coverUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Publication62/v4/b5/08/43/b5084381-890b-3b33-3e53-dabc774fc39f/1016042549.jpg/600x900bb.jpg',
+    genres: ['Contos', 'Metafísica', 'Clássico'],
+    resumo:
+      'Dezessete narrativas que exploram a imortalidade, a memória implacável, espelhos, teologias heréticas e um pequeno ponto no porão de uma casa de Buenos Aires que contém todos os lugares do cosmos.',
+  },
+  {
+    id: 'br-fluam-minhas-lagrimas',
+    title: 'Fluam, Minhas Lágrimas, Disse o Policial',
+    author: 'Philip K. Dick',
+    publisher: 'Aleph',
+    year: 1974,
+    pages: 272,
+    coverUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Publication124/v4/e3/eb/d6/e3ebd617-9dde-7724-1683-97d2b43370b9/1011451281.jpg/600x900bb.jpg',
+    genres: ['Ficção Científica', 'Distopia Policial', 'Identidade'],
+    resumo:
+      'Astro televisivo geneticamente aprimorado, Jason Taverner desperta em um quarto de hotel barato e descobre que todos os seus documentos e registros desapareceram num estado policial onde não existir no banco de dados equivale à prisão.',
+  },
+  {
+    id: 'br-ubik',
+    title: 'Ubik',
+    author: 'Philip K. Dick',
+    publisher: 'Aleph',
+    year: 1969,
+    pages: 272,
+    coverUrl: 'https://images-na.ssl-images-amazon.com/images/P/8576574519.01.LZZZZZZZ.jpg',
+    genres: ['Ficção Científica', 'Psicológico'],
+    resumo:
+      'Após uma emboscada na Lua, Joe Chip e sua equipe percebem que a própria realidade ao redor está regredindo no tempo, e a única salvação parece ser um misterioso spray chamado Ubik.',
+  },
+  {
+    id: 'br-deserto-tartaros',
+    title: 'O Deserto dos Tártaros',
+    author: 'Dino Buzzati',
+    publisher: 'Nova Fronteira',
+    year: 1940,
+    pages: 224,
+    coverUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Publication124/v4/62/60/99/626099f3-cf05-4518-31dc-c3b7d91d945b/1026941755.jpg/600x900bb.jpg',
+    genres: ['Clássico', 'Existencialismo', 'Alegoria'],
+    resumo:
+      'Designado para o isolado Forte Bastiani na fronteira de um deserto silencioso, o jovem tenente Giovanni Drogo consome anos de juventude aguardando uma invasão inimiga que dê sentido à própria existência.',
+  },
+  {
     id: 'br-historia-sua-vida',
     title: 'História da Sua Vida e Outros Contos',
     author: 'Ted Chiang',
