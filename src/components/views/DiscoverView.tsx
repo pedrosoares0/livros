@@ -129,14 +129,15 @@ export const DiscoverView: React.FC<DiscoverViewProps> = React.memo(({
     [books]
   );
 
-  // Apenas as avaliações reais do usuário (exclui catálogo inicial, que fica na Estante),
+  // Apenas as avaliações reais do usuário que ainda NÃO foram lidas/avaliadas pessoalmente
+  // (catálogo inicial e livros já avaliados pelo leitor ficam exclusivamente na Estante),
   // sempre ordenadas por data de avaliação da mais recente à mais antiga
   const userEvaluations = useMemo(
     () =>
       books
-        .filter(isUserEvaluation)
+        .filter((b) => isUserEvaluation(b) && !userRatings?.[b.id])
         .sort((a, b) => getEvaluationTime(b) - getEvaluationTime(a)),
-    [books]
+    [books, userRatings]
   );
 
   const cleanQuery = searchQuery.trim();
