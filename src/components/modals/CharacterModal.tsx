@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion, useAnimate } from 'motion/react';
 import {
   X,
   Film,
@@ -60,9 +60,12 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
   onSelectCharacter,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [modalShellScope, animateModalShell] = useAnimate();
+  const prefersReducedMotion = useReducedMotion();
   const [coverPickerCharId, setCoverPickerCharId] = useState<string | null>(null);
   const [customUrlInput, setCustomUrlInput] = useState('');
   const [showCoverAlert, setShowCoverAlert] = useState(false);
+  const [auraPulse, setAuraPulse] = useState(0);
   const [rotationState, setRotationState] = useState<{ charId: string; index: number; spins: number }>({
     charId: '',
     index: 0,
@@ -160,8 +163,16 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
     if (!onSelectCharacter || nextChar.id === character.id) return;
     setCoverPickerCharId(null);
     setCustomUrlInput('');
+    setAuraPulse((prev) => prev + 1);
     onSelectCharacter(nextChar);
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!prefersReducedMotion && modalShellScope.current) {
+      animateModalShell(
+        modalShellScope.current,
+        { y: [0, -5, 0], scale: [1, 1.011, 1] },
+        { duration: 0.56, times: [0, 0.32, 1], ease: [0.22, 1, 0.36, 1] }
+      );
+    }
   };
 
   const handleApplyCustomCover = () => {
@@ -222,7 +233,7 @@ ${booksList}`;
         className="absolute inset-0 bg-black/45 backdrop-blur-sm z-10 cursor-pointer"
       />
 
-      {/* Modal Container with Aceternity-grade Spring physics */}
+      {/* Outer Positioning Wrapper — permite o halo Aura Lift respirar além da borda do modal */}
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 24 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -233,8 +244,64 @@ ${booksList}`;
           stiffness: 320,
           mass: 0.85,
         }}
-        className="relative w-full max-w-lg md:max-w-4xl lg:max-w-[1080px] xl:max-w-[1160px] max-h-[92vh] sm:max-h-[88vh] md:max-h-[88vh] lg:max-h-[89vh] bg-[#ffffff] border border-black/[0.08] rounded-t-3xl sm:rounded-3xl shadow-[0_25px_65px_-15px_rgba(0,0,0,0.25)] flex flex-col overflow-hidden text-[#1d1d1f] z-20 will-change-transform"
+        className="relative w-full max-w-lg md:max-w-4xl lg:max-w-[1080px] xl:max-w-[1160px] z-20 will-change-transform"
       >
+        {/* Aura Lift Luminous Halo (dispara suavemente nas cores do novo personagem ao trocar) */}
+        {!prefersReducedMotion && auraPulse > 0 && (
+          <motion.div
+            key={`aura-halo-${auraPulse}`}
+            aria-hidden="true"
+            initial={{ opacity: 0, scale: 0.965 }}
+            animate={{
+              opacity: [0, 0.56, 0.32, 0],
+              scale: [0.97, 1.022, 1.01, 1],
+            }}
+            transition={{
+              duration: 0.82,
+              times: [0, 0.28, 0.62, 1],
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className="absolute -inset-2.5 sm:-inset-4 rounded-t-[34px] sm:rounded-[34px] overflow-hidden pointer-events-none -z-10"
+            style={{
+              filter: 'blur(26px) saturate(1.9) brightness(1.12)',
+              transform: 'translate3d(0, 0, 0)',
+            }}
+          >
+            {activeCoverUrl ? (
+              <img
+                src={activeCoverUrl}
+                alt=""
+                loading="eager"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover scale-125"
+              />
+            ) : (
+              <div className="w-full h-full siri-gradient-border opacity-70" />
+            )}
+          </motion.div>
+        )}
+
+        {/* Modal Card com leve elevação física Aura Lift (sem remontar filhos) */}
+        <div
+          ref={modalShellScope}
+          className="relative w-full max-h-[92vh] sm:max-h-[88vh] md:max-h-[88vh] lg:max-h-[89vh] bg-[#ffffff] border border-black/[0.08] rounded-t-3xl sm:rounded-3xl shadow-[0_25px_65px_-15px_rgba(0,0,0,0.25)] flex flex-col overflow-hidden text-[#1d1d1f] will-change-transform"
+        >
+          {/* Reflexo sutil na borda superior durante o Aura Lift */}
+          {!prefersReducedMotion && auraPulse > 0 && (
+            <motion.div
+              key={`aura-rim-${auraPulse}`}
+              aria-hidden="true"
+              initial={{ opacity: 0, x: '-25%' }}
+              animate={{ opacity: [0, 0.85, 0], x: ['-25%', '25%', '60%'] }}
+              transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-none absolute inset-x-0 top-0 h-[2px] z-40"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.2) 20%, rgba(99,102,241,0.55) 45%, rgba(245,158,11,0.55) 60%, transparent 100%)',
+              }}
+            />
+          )}
         {/* Cover Change Success Alert */}
         <AnimatePresence>
           {showCoverAlert && (
@@ -280,24 +347,61 @@ ${booksList}`;
           ref={scrollContainerRef}
           className="overflow-y-auto px-5 sm:px-6 md:px-8 py-4 sm:py-5 md:pt-2 md:pb-5 hide-scrollbar flex-1"
         >
-          <motion.div
-            key={character.id}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
-            className="flex flex-col md:grid md:grid-cols-12 md:gap-7 lg:gap-8 items-start md:items-stretch"
-          >
-            {/* Left Column (Desktop Hero: 3D Character Portrait, Cover Tools & 2 Related Thumbnails) */}
-            <div className="w-full md:col-span-4 lg:col-span-3">
-              <div className="w-full flex flex-col items-center space-y-3.5 md:sticky md:top-0 md:justify-start md:pt-1">
-                {/* Extra-Large Clean 3D Portrait Cover */}
-                <div className="w-48 sm:w-56 md:w-full max-w-[260px] md:max-w-[232px] mx-auto">
-                  <BookCover
-                    title={character.name}
-                    author={character.source}
-                    coverUrl={activeCoverUrl}
-                  />
-                </div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={character.id}
+              initial={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: 10, scale: 0.985, filter: 'blur(4px)' }
+              }
+              animate={
+                prefersReducedMotion
+                  ? { opacity: 1 }
+                  : { opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }
+              }
+              exit={
+                prefersReducedMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, y: -6, scale: 0.992, filter: 'blur(3px)' }
+              }
+              transition={{
+                duration: prefersReducedMotion ? 0.12 : 0.24,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="flex flex-col md:grid md:grid-cols-12 md:gap-7 lg:gap-8 items-start md:items-stretch"
+            >
+              {/* Left Column (Desktop Hero: 3D Character Portrait, Cover Tools & 2 Related Thumbnails) */}
+              <div className="w-full md:col-span-4 lg:col-span-3">
+                <div className="w-full flex flex-col items-center space-y-3.5 md:sticky md:top-0 md:justify-start md:pt-1">
+                  {/* Extra-Large Clean 3D Portrait Cover + Subtle Aura Glow on Switch */}
+                  <div className="relative w-48 sm:w-56 md:w-full max-w-[260px] md:max-w-[232px] mx-auto">
+                    {!prefersReducedMotion && auraPulse > 0 && activeCoverUrl && (
+                      <motion.div
+                        key={`cover-aura-${auraPulse}`}
+                        aria-hidden="true"
+                        initial={{ opacity: 0, scale: 0.92 }}
+                        animate={{ opacity: [0, 0.48, 0], scale: [0.94, 1.06, 1.02] }}
+                        transition={{ duration: 0.78, ease: [0.22, 1, 0.36, 1] }}
+                        className="absolute -inset-2.5 rounded-3xl overflow-hidden pointer-events-none -z-10"
+                        style={{ filter: 'blur(18px) saturate(1.5)' }}
+                      >
+                        <img
+                          src={activeCoverUrl}
+                          alt=""
+                          loading="eager"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                      </motion.div>
+                    )}
+                    <BookCover
+                      title={character.name}
+                      author={character.source}
+                      coverUrl={activeCoverUrl}
+                    />
+                  </div>
 
                 {/* Cover Controls */}
                 <div className="w-full max-w-[260px] md:max-w-[232px] flex items-center justify-between gap-2 mx-auto">
@@ -672,6 +776,8 @@ ${booksList}`;
               )}
             </div>
           </motion.div>
+          </AnimatePresence>
+        </div>
         </div>
       </motion.div>
     </div>
