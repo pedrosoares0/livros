@@ -6140,3 +6140,86 @@ export function getCharacterRecommendedTrio(
   }
   return picked;
 }
+
+// ---------------------------------------------------------------------------
+// Personagens Relacionados (navegação contínua dentro do CharacterModal)
+// Cada personagem aponta para 2 outros com afinidade dramática/temática real.
+// ---------------------------------------------------------------------------
+const RELATED_CHARACTERS_MAP: Record<string, [string, string]> = {
+  'tony-stark': ['viktor', 'bruce-wayne'],
+  cooper: ['murph', 'k-blade-runner'],
+  'abby-anderson': ['ellie-williams', 'logan'],
+  'bruce-wayne': ['rorschach', 'james-bond'],
+  ultron: ['agente-smith', 'visao'],
+  thanos: ['magneto', 'juiz-holden'],
+  'tai-lung': ['vegeta', 'anakin'],
+  jack: ['juiz-holden', 'cesar'],
+  viktor: ['ultron', 'zima-blue'],
+  ekko: ['katniss', 'harry-potter'],
+  visao: ['k-blade-runner', 'zima-blue'],
+  rocket: ['logan', 'rick-sanchez'],
+  magneto: ['thanos', 'anakin'],
+  loki: ['coringa', 'tyler-durden'],
+  coringa: ['tyler-durden', 'hannibal'],
+  'sherlock-holmes': ['rust-cohle', 'hannibal'],
+  'dra-brand': ['cooper', 'zima-blue'],
+  murph: ['dra-brand', 'tony-stark'],
+  'harry-potter': ['sirius-black', 'katniss'],
+  'sirius-black': ['snape', 'logan'],
+  snape: ['michael-corleone', 'anakin'],
+  'ellie-williams': ['joel', 'abby-anderson'],
+  joel: ['logan', 'cooper'],
+  anakin: ['michael-corleone', 'tai-lung'],
+  'michael-corleone': ['tony-soprano', 'anakin'],
+  'k-blade-runner': ['visao', 'rust-cohle'],
+  carmy: ['whiplash', 'sebastian'],
+  cesar: ['princesa-mononoke', 'katniss'],
+  logan: ['joel', 'rorschach'],
+  sebastian: ['whiplash', 'carmy'],
+  'juiz-holden': ['hannibal', 'jack'],
+  katniss: ['princesa-mononoke', 'ellie-williams'],
+  vegeta: ['tai-lung', 'odisseu'],
+  whiplash: ['carmy', 'sebastian'],
+  'princesa-mononoke': ['cesar', 'odisseu'],
+  'tyler-durden': ['elliot-alderson', 'coringa'],
+  'rick-sanchez': ['rust-cohle', 'rocket'],
+  'elliot-alderson': ['tyler-durden', 'morpheus'],
+  morpheus: ['agente-smith', 'odisseu'],
+  'agente-smith': ['ultron', 'morpheus'],
+  'tony-soprano': ['michael-corleone', 'hannibal'],
+  'james-bond': ['bruce-wayne', 'sherlock-holmes'],
+  'rust-cohle': ['sherlock-holmes', 'rorschach'],
+  rorschach: ['bruce-wayne', 'elliot-alderson'],
+  hannibal: ['sherlock-holmes', 'juiz-holden'],
+  'zima-blue': ['visao', 'viktor'],
+  odisseu: ['cooper', 'hamnet'],
+  hamnet: ['murph', 'joel'],
+};
+
+const CHARACTER_BY_ID = new Map<string, CharacterReading>(
+  CHARACTER_POOL.map((c) => [c.id, c])
+);
+
+export function getRelatedCharacters(characterId: string, count = 2): CharacterReading[] {
+  const mappedIds = RELATED_CHARACTERS_MAP[characterId] || [];
+  const results: CharacterReading[] = [];
+
+  for (const id of mappedIds) {
+    if (id === characterId) continue;
+    const found = CHARACTER_BY_ID.get(id);
+    if (found && !results.some((c) => c.id === found.id)) {
+      results.push(found);
+    }
+    if (results.length >= count) return results;
+  }
+
+  // Fallback seguro caso um novo personagem seja adicionado sem mapeamento explícito
+  const idx = CHARACTER_POOL.findIndex((c) => c.id === characterId);
+  for (let offset = 1; offset < CHARACTER_POOL.length && results.length < count; offset++) {
+    const candidate = CHARACTER_POOL[(Math.max(0, idx) + offset) % CHARACTER_POOL.length];
+    if (candidate.id !== characterId && !results.some((c) => c.id === candidate.id)) {
+      results.push(candidate);
+    }
+  }
+  return results;
+}

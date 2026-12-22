@@ -672,7 +672,7 @@ export function App() {
         <AnimatePresence>
           {selectedCharacter && (
             <CharacterModal
-              key={selectedCharacter.id}
+              key="character-modal"
               character={selectedCharacter}
               onClose={closeCharacterModal}
               existingBooks={books}
@@ -680,7 +680,9 @@ export function App() {
               onSelectEvaluatedBook={handleSelectEvaluatedBookFromCharacter}
               onEvaluateRecommendedBook={handleEvaluateRecommendedBookFromCharacter}
               customCoverUrl={characterCustomCovers[selectedCharacter.id]}
+              characterCustomCovers={characterCustomCovers}
               onUpdateCharacterCover={handleUpdateCharacterCover}
+              onSelectCharacter={setSelectedCharacter}
             />
           )}
         </AnimatePresence>

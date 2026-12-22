@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
@@ -19,6 +19,7 @@ import {
   getCharacterCover,
   getCharacterBooks,
   getCharacterRecommendedTrio,
+  getRelatedCharacters,
   buildEvaluatedTitleSet,
 } from '../../data/characterReadings';
 import { prefetchBookCovers } from '../../services/imagePrefetch';
@@ -33,7 +34,9 @@ interface CharacterModalProps {
   onSelectEvaluatedBook: (book: BookEvaluation) => void;
   onEvaluateRecommendedBook: (rawBook: Partial<BookEvaluation>) => void;
   customCoverUrl?: string;
+  characterCustomCovers?: Record<string, string>;
   onUpdateCharacterCover?: (characterId: string, newCoverUrl: string) => void;
+  onSelectCharacter?: (character: CharacterReading) => void;
 }
 
 const normalizeTitle = (text: string) =>
@@ -52,13 +55,24 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
   onSelectEvaluatedBook,
   onEvaluateRecommendedBook,
   customCoverUrl,
+  characterCustomCovers,
   onUpdateCharacterCover,
+  onSelectCharacter,
 }) => {
-  const [isCoverPickerOpen, setIsCoverPickerOpen] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const [coverPickerCharId, setCoverPickerCharId] = useState<string | null>(null);
   const [customUrlInput, setCustomUrlInput] = useState('');
   const [showCoverAlert, setShowCoverAlert] = useState(false);
-  const [bookRotationIndex, setBookRotationIndex] = useState(0);
-  const [spinCount, setSpinCount] = useState(0);
+  const [rotationState, setRotationState] = useState<{ charId: string; index: number; spins: number }>({
+    charId: '',
+    index: 0,
+    spins: 0,
+  });
+
+  const activeCharId = character?.id || '';
+  const isCoverPickerOpen = coverPickerCharId === activeCharId && activeCharId !== '';
+  const bookRotationIndex = rotationState.charId === activeCharId ? rotationState.index : 0;
+  const spinCount = rotationState.charId === activeCharId ? rotationState.spins : 0;
 
   // Keyboard Escape listener for seamless dismissal
   useEffect(() => {
@@ -87,15 +101,23 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
     }
   }, [recommendedBooks]);
 
-  // Pré-carrega em segundo plano as capas reservas do personagem para troca instantânea de trio
+  const relatedCharacters = useMemo(() => {
+    if (!character) return [];
+    return getRelatedCharacters(character.id, 2);
+  }, [character]);
+
+  // Pré-carrega em segundo plano as capas reservas e os 2 personagens relacionados para troca instantânea
   useEffect(() => {
     if (!character) return;
     const allCharacterBooks = getCharacterBooks(character, evaluatedSet, 12);
+    const relatedCovers = relatedCharacters.map(
+      (rc) => characterCustomCovers?.[rc.id] || getCharacterCover(rc)
+    );
     prefetchBookCovers(
-      allCharacterBooks.map((b) => b.coverUrl),
+      [...relatedCovers, ...allCharacterBooks.map((b) => b.coverUrl)],
       false
     );
-  }, [character, evaluatedSet]);
+  }, [character, evaluatedSet, relatedCharacters, characterCustomCovers]);
 
   if (!character) return null;
 
@@ -127,8 +149,19 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
   };
 
   const handleRotateBooks = () => {
-    setSpinCount((prev) => prev + 1);
-    setBookRotationIndex((prev) => prev + 1);
+    setRotationState((prev) => ({
+      charId: character.id,
+      index: (prev.charId === character.id ? prev.index : 0) + 1,
+      spins: (prev.charId === character.id ? prev.spins : 0) + 1,
+    }));
+  };
+
+  const handleSwitchCharacter = (nextChar: CharacterReading) => {
+    if (!onSelectCharacter || nextChar.id === character.id) return;
+    setCoverPickerCharId(null);
+    setCustomUrlInput('');
+    onSelectCharacter(nextChar);
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleApplyCustomCover = () => {
@@ -136,7 +169,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
     if (!trimmed) return;
     onUpdateCharacterCover?.(character.id, trimmed);
     setCustomUrlInput('');
-    setIsCoverPickerOpen(false);
+    setCoverPickerCharId(null);
     setShowCoverAlert(true);
     setTimeout(() => setShowCoverAlert(false), 2800);
   };
@@ -144,7 +177,7 @@ export const CharacterModal: React.FC<CharacterModalProps> = ({
   const handleResetDefaultCover = () => {
     if (character.imageUrl) {
       onUpdateCharacterCover?.(character.id, character.imageUrl);
-      setIsCoverPickerOpen(false);
+      setCoverPickerCharId(null);
       setShowCoverAlert(true);
       setTimeout(() => setShowCoverAlert(false), 2800);
     }
@@ -243,18 +276,22 @@ ${booksList}`;
         </div>
 
         {/* Scrollable Content: 12-Column Editorial Grid on Desktop, Single Column on Mobile */}
-        <div className="overflow-y-auto px-5 sm:px-6 md:px-8 py-4 sm:py-5 md:pt-2 md:pb-5 hide-scrollbar flex-1">
-          <div className="flex flex-col md:grid md:grid-cols-12 md:gap-7 lg:gap-8 items-start md:items-stretch">
-            {/* Left Column (Desktop Hero: 3D Character Portrait & Cover Tools) */}
+        <div
+          ref={scrollContainerRef}
+          className="overflow-y-auto px-5 sm:px-6 md:px-8 py-4 sm:py-5 md:pt-2 md:pb-5 hide-scrollbar flex-1"
+        >
+          <motion.div
+            key={character.id}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+            className="flex flex-col md:grid md:grid-cols-12 md:gap-7 lg:gap-8 items-start md:items-stretch"
+          >
+            {/* Left Column (Desktop Hero: 3D Character Portrait, Cover Tools & 2 Related Thumbnails) */}
             <div className="w-full md:col-span-4 lg:col-span-3">
-              <div
-                className={`w-full flex flex-col items-center space-y-3.5 md:sticky md:top-0 ${isCoverPickerOpen
-                    ? 'md:justify-start md:pt-2'
-                    : 'md:min-h-[430px] lg:min-h-[460px] md:justify-center'
-                  }`}
-              >
+              <div className="w-full flex flex-col items-center space-y-3.5 md:sticky md:top-0 md:justify-start md:pt-1">
                 {/* Extra-Large Clean 3D Portrait Cover */}
-                <div className="w-48 sm:w-56 md:w-full max-w-[260px] md:max-w-[240px] mx-auto">
+                <div className="w-48 sm:w-56 md:w-full max-w-[260px] md:max-w-[232px] mx-auto">
                   <BookCover
                     title={character.name}
                     author={character.source}
@@ -263,14 +300,16 @@ ${booksList}`;
                 </div>
 
                 {/* Cover Controls */}
-                <div className="w-full max-w-[260px] md:max-w-[240px] flex items-center justify-between gap-2 mx-auto">
+                <div className="w-full max-w-[260px] md:max-w-[232px] flex items-center justify-between gap-2 mx-auto">
                   <span className="px-2.5 py-1 bg-neutral-100 border border-neutral-200/90 rounded-lg text-[10px] font-semibold text-[#86868b] truncate max-w-[125px]">
                     {character.source}
                   </span>
 
                   <button
                     type="button"
-                    onClick={() => setIsCoverPickerOpen((prev) => !prev)}
+                    onClick={() =>
+                      setCoverPickerCharId((prev) => (prev === character.id ? null : character.id))
+                    }
                     className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1 rounded-lg bg-neutral-100 hover:bg-neutral-200/80 border border-neutral-200/90 text-[10px] font-semibold text-[#1d1d1f] transition-all cursor-pointer active:scale-95 shadow-2xs"
                     title="Alterar imagem do personagem"
                   >
@@ -287,7 +326,7 @@ ${booksList}`;
                       animate={{ opacity: 1, height: 'auto' }}
                       exit={{ opacity: 0, height: 0 }}
                       transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
-                      className="w-full max-w-[260px] md:max-w-[240px] mx-auto p-3 rounded-2xl bg-neutral-50/95 border border-neutral-200/90 space-y-2 shadow-xs overflow-hidden"
+                      className="w-full max-w-[260px] md:max-w-[232px] mx-auto p-3 rounded-2xl bg-neutral-50/95 border border-neutral-200/90 space-y-2 shadow-xs overflow-hidden"
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-[#1d1d1f]">
@@ -334,6 +373,101 @@ ${booksList}`;
                     </motion.div>
                   )}
                 </AnimatePresence>
+
+                {/* 2 Miniaturas de Personagens Relacionados — navegação direta sem fechar o modal */}
+                {onSelectCharacter && relatedCharacters.length > 0 && (
+                  <div className="w-full max-w-[320px] md:max-w-[232px] mx-auto pt-1 space-y-1.5">
+                    <span className="block text-[9.5px] font-bold uppercase tracking-wider text-[#86868b] text-center md:text-left">
+                      Relacionados
+                    </span>
+
+                    {/* Desktop: 2 mini-posters verticais estilo MovieThumb */}
+                    <div className="hidden md:grid grid-cols-2 gap-2">
+                      {relatedCharacters.map((rel) => {
+                        const relCover =
+                          characterCustomCovers?.[rel.id] || getCharacterCover(rel);
+                        return (
+                          <button
+                            key={rel.id}
+                            type="button"
+                            onClick={() => handleSwitchCharacter(rel)}
+                            title={`Ir para ${rel.name} (${rel.source})`}
+                            className="group relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-neutral-900 border border-black/10 shadow-2xs hover:shadow-md transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer text-left select-none"
+                          >
+                            {relCover ? (
+                              <img
+                                src={relCover}
+                                alt={rel.name}
+                                loading="eager"
+                                decoding="async"
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-neutral-800 flex items-center justify-center">
+                                <User className="w-5 h-5 text-neutral-500" />
+                              </div>
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent pointer-events-none" />
+                            <span className="absolute top-1.5 right-1.5 w-4.5 h-4.5 rounded-full bg-black/45 backdrop-blur-xs text-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                              <ArrowUpRight className="w-2.5 h-2.5 stroke-[2.5]" />
+                            </span>
+                            <div className="absolute inset-x-1.5 bottom-1.5 pointer-events-none">
+                              <span className="block text-[10.5px] font-bold text-white leading-tight truncate drop-shadow">
+                                {rel.name}
+                              </span>
+                              <span className="block text-[8.5px] font-medium text-white/75 truncate leading-tight">
+                                {rel.source}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Mobile: 2 miniaturas horizontais compactas logo abaixo da capa */}
+                    <div className="grid grid-cols-2 gap-2 md:hidden">
+                      {relatedCharacters.map((rel) => {
+                        const relCover =
+                          characterCustomCovers?.[rel.id] || getCharacterCover(rel);
+                        return (
+                          <button
+                            key={rel.id}
+                            type="button"
+                            onClick={() => handleSwitchCharacter(rel)}
+                            title={`Ir para ${rel.name} (${rel.source})`}
+                            className="flex items-center gap-2 p-1.5 pr-2 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/85 active:scale-[0.97] transition-all cursor-pointer text-left min-w-0 select-none"
+                          >
+                            <div className="w-8 h-11 rounded-lg overflow-hidden bg-neutral-200 shrink-0 border border-black/10">
+                              {relCover ? (
+                                <img
+                                  src={relCover}
+                                  alt={rel.name}
+                                  loading="eager"
+                                  decoding="async"
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center">
+                                  <User className="w-3.5 h-3.5 text-neutral-500" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <span className="block text-[11px] font-bold text-[#1d1d1f] truncate leading-tight">
+                                {rel.name}
+                              </span>
+                              <span className="block text-[9.5px] text-[#86868b] truncate leading-tight mt-0.5">
+                                {rel.source}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -537,7 +671,7 @@ ${booksList}`;
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         </div>
       </motion.div>
     </div>
