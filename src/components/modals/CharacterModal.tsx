@@ -381,8 +381,8 @@ ${booksList}`;
                       Relacionados
                     </span>
 
-                    {/* Desktop: 2 mini-posters verticais estilo MovieThumb */}
-                    <div className="hidden md:grid grid-cols-2 gap-2">
+                    {/* Desktop: 2 miniaturas squircle sem borda */}
+                    <div className="hidden md:grid grid-cols-2 gap-2.5">
                       {relatedCharacters.map((rel) => {
                         const relCover =
                           characterCustomCovers?.[rel.id] || getCharacterCover(rel);
@@ -392,7 +392,7 @@ ${booksList}`;
                             type="button"
                             onClick={() => handleSwitchCharacter(rel)}
                             title={`Ir para ${rel.name} (${rel.source})`}
-                            className="group relative aspect-[3/4] w-full rounded-xl overflow-hidden bg-neutral-900 border border-black/10 shadow-2xs hover:shadow-md transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer text-left select-none"
+                            className="group relative aspect-[4/5] w-full squircle-thumb overflow-hidden bg-neutral-100 border-0 outline-none shadow-[0_4px_14px_rgba(0,0,0,0.08)] hover:shadow-[0_10px_24px_rgba(0,0,0,0.14)] focus-visible:ring-2 focus-visible:ring-black/15 transition-all duration-150 hover:-translate-y-0.5 active:scale-[0.97] cursor-pointer text-left select-none"
                           >
                             {relCover ? (
                               <img
@@ -408,15 +408,15 @@ ${booksList}`;
                                 <User className="w-5 h-5 text-neutral-500" />
                               </div>
                             )}
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent pointer-events-none" />
-                            <span className="absolute top-1.5 right-1.5 w-4.5 h-4.5 rounded-full bg-black/45 backdrop-blur-xs text-white/90 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/12 to-transparent pointer-events-none" />
+                            <span className="absolute top-2 right-2 w-4.5 h-4.5 rounded-full bg-black/40 backdrop-blur-xs text-white/95 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150">
                               <ArrowUpRight className="w-2.5 h-2.5 stroke-[2.5]" />
                             </span>
-                            <div className="absolute inset-x-1.5 bottom-1.5 pointer-events-none">
+                            <div className="absolute inset-x-2 bottom-2 pointer-events-none">
                               <span className="block text-[10.5px] font-bold text-white leading-tight truncate drop-shadow">
                                 {rel.name}
                               </span>
-                              <span className="block text-[8.5px] font-medium text-white/75 truncate leading-tight">
+                              <span className="block text-[8.5px] font-medium text-white/80 truncate leading-tight">
                                 {rel.source}
                               </span>
                             </div>
@@ -436,9 +436,9 @@ ${booksList}`;
                             type="button"
                             onClick={() => handleSwitchCharacter(rel)}
                             title={`Ir para ${rel.name} (${rel.source})`}
-                            className="flex items-center gap-2 p-1.5 pr-2 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/85 active:scale-[0.97] transition-all cursor-pointer text-left min-w-0 select-none"
+                            className="flex items-center gap-2 p-1.5 pr-2.5 rounded-2xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200/75 active:scale-[0.97] transition-all cursor-pointer text-left min-w-0 select-none"
                           >
-                            <div className="w-8 h-11 rounded-lg overflow-hidden bg-neutral-200 shrink-0 border border-black/10">
+                            <div className="w-9 h-11 squircle-thumb-sm overflow-hidden bg-neutral-100 shrink-0 shadow-[0_2px_6px_rgba(0,0,0,0.08)]">
                               {relCover ? (
                                 <img
                                   src={relCover}
@@ -449,7 +449,7 @@ ${booksList}`;
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center">
+                                <div className="w-full h-full bg-neutral-200 flex items-center justify-center">
                                   <User className="w-3.5 h-3.5 text-neutral-500" />
                                 </div>
                               )}

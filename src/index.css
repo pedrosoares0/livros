@@ -443,3 +443,13 @@ button, input, textarea, a {
   padding-top: max(0.5rem, env(safe-area-inset-top, 0.5rem));
 }
 
+/* Apple-style Continuous Squircle Cards */
+.squircle-thumb {
+  border-radius: 22px;
+  corner-shape: squircle;
+}
+.squircle-thumb-sm {
+  border-radius: 12px;
+  corner-shape: squircle;
+}
+
